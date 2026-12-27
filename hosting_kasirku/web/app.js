@@ -751,10 +751,14 @@
             `}
             <div id="login-error" class="text-danger mb-2 hidden" style="font-weight:600;font-size:13px"></div>
             <button class="btn btn-primary" style="width:100%" type="submit" id="login-submit-btn">Masuk ke Kasir KU</button>
+            ${state.loginTab === 'owner' ? `
+              <button class="btn btn-outline-primary mt-2" style="width:100%" type="button" id="login-demo-btn">Coba Akun Demo (demo@kasirku.com)</button>
+              <div class="text-muted mt-1" style="text-align:center;font-size:11.5px">Login demo sama dengan APK: <code>demo@kasirku.com</code> / <code>1234</code></div>
+            ` : ''}
           </form>
 
           <div class="row-between mt-3">
-            <span class="text-muted">Versi Web 1.0 • API v2</span>
+            <span class="text-muted">Versi Web ${esc(api.config.version || '20261237')} • API v2</span>
             <button class="btn btn-outline btn-sm" id="login-theme-btn" type="button">
               ${state.theme === 'dark' ? '☀️ Mode Terang' : '🌙 Mode Gelap'}
             </button>
@@ -766,6 +770,23 @@
     document.getElementById('tab-login-owner').onclick = () => { state.loginTab = 'owner'; renderLogin(); };
     document.getElementById('tab-login-kasir').onclick = () => { state.loginTab = 'kasir'; renderLogin(); };
     document.getElementById('login-theme-btn').onclick = () => { toggleTheme(); };
+    const demoBtn = document.getElementById('login-demo-btn');
+    if (demoBtn) {
+      demoBtn.onclick = () => {
+        const idEl = document.getElementById('login-ident');
+        const pwEl = document.getElementById('login-pass');
+        const formEl = document.getElementById('login-form');
+        if (idEl && pwEl && formEl) {
+          idEl.value = 'demo@kasirku.com';
+          pwEl.value = '1234';
+          if (typeof formEl.requestSubmit === 'function') {
+            formEl.requestSubmit();
+          } else {
+            formEl.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+          }
+        }
+      };
+    }
 
     document.getElementById('login-form').onsubmit = async (e) => {
       e.preventDefault();

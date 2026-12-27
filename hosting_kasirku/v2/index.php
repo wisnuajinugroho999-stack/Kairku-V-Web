@@ -269,16 +269,25 @@ if (preg_match('#^/sync/([a-zA-Z0-9_]+)(?:/(upsert|delete))?$#', $route, $m)) {
         if (in_array(strtolower($table), ['users', 'store_settings'], true)) {
             kasirku_require_admin($authUser);
         }
+        if (strtolower($table) === 'users' && $storeId === 'DEMO-STORE-1000') {
+            kasirku_error('Daftar akun pengguna pada toko demo bersifat tetap dan tidak dapat diubah.', 403, 'DEMO_ACCOUNT_PROTECTED');
+        }
         kasirku_handle_sync_upsert($pdo, $table, $storeId, $body);
     }
     if ($method === 'POST' && $action === 'delete') {
         if (in_array(strtolower($table), ['users', 'store_settings'], true)) {
             kasirku_require_admin($authUser);
         }
+        if (strtolower($table) === 'users' && $storeId === 'DEMO-STORE-1000') {
+            kasirku_error('Akun demo tidak dapat dihapus.', 403, 'DEMO_ACCOUNT_PROTECTED');
+        }
         kasirku_handle_sync_delete_ids($pdo, $table, $storeId, $body);
     }
     if ($method === 'DELETE' && $action === '') {
         kasirku_require_admin($authUser);
+        if (strtolower($table) === 'users' && $storeId === 'DEMO-STORE-1000') {
+            kasirku_error('Akun demo tidak dapat dihapus.', 403, 'DEMO_ACCOUNT_PROTECTED');
+        }
         kasirku_handle_sync_delete_all($pdo, $table, $storeId);
     }
 }

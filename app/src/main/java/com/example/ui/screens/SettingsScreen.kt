@@ -157,6 +157,8 @@ fun SettingsScreen(
     val developerModeEnabled by viewModel.developerModeEnabled.collectAsStateWithLifecycle()
     val privacyPolicyUrl by viewModel.privacyPolicyUrl.collectAsStateWithLifecycle()
     val accountDeletionUrl by viewModel.accountDeletionUrl.collectAsStateWithLifecycle()
+    val hostingStoreIdFromToken by viewModel.hostingStoreIdFromToken.collectAsStateWithLifecycle()
+    val rollState by viewModel.rollState.collectAsStateWithLifecycle()
     var showResetSaldoDialog by remember { mutableStateOf(false) }
     var showServerConfigDialog by remember { mutableStateOf(false) }
     var showLegalUrlsDialog by remember { mutableStateOf(false) }
@@ -478,6 +480,45 @@ fun SettingsScreen(
                 registeredEmail = registeredEmail,
                 registeredPhoneDisplay = registeredPhoneDisplay,
                 onOpenResetAccount = { showResetAccountDialog = true }
+            )
+        }
+
+        // 4B-4. Informasi & Tautan Web (Modular)
+        item {
+            val baseWebUrl = remember(apiBaseUrl) {
+                apiBaseUrl.trim().trimEnd('/').ifBlank { "https://mahika.mitraweb.it/kasirku" }
+            }
+            val effectiveStoreName = storeSettings.namaWarung.ifBlank { "Kasir KU" }
+            val outletSlug = remember(effectiveStoreName) {
+                effectiveStoreName.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "outlet" }
+            }
+            val customOutletId = remember { LocalPosExtrasStore.getHostingStoreId(context) }
+            val outletKey = remember(customOutletId, hostingStoreIdFromToken, rollState.storeId, outletSlug) {
+                customOutletId
+                    .ifBlank { hostingStoreIdFromToken.trim() }
+                    .ifBlank { rollState.storeId.orEmpty().trim() }
+                    .ifBlank { outletSlug }
+            }
+            val webAppUrl = remember(baseWebUrl) { "$baseWebUrl/app" }
+            val menuWebUrl = remember(baseWebUrl, outletKey) {
+                "$baseWebUrl/order?outlet=${java.net.URLEncoder.encode(outletKey, "UTF-8")}"
+            }
+            WebLinksSettingsCard(
+                storeName = effectiveStoreName,
+                webAppUrl = webAppUrl,
+                menuWebUrl = menuWebUrl,
+                privacyPolicyUrl = privacyPolicyUrl,
+                accountDeletionUrl = accountDeletionUrl,
+                onOpenUrl = { url ->
+                    runCatching {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(intent)
+                    }.onFailure {
+                        viewModel.emitMessage("Silakan buka $url di browser Anda.")
+                    }
+                },
+                onNotify = { viewModel.emitMessage(it) }
             )
         }
 

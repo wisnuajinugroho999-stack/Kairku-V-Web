@@ -17,7 +17,7 @@ $basePath = $scriptDir === '' ? '' : $scriptDir;
 $apiBaseV2 = $basePath . '/v2';
 $apiBaseV1 = $basePath . '/api';
 $orderBase = $basePath . '/order';
-$version = '20261235';
+$version = '20261237';
 $iconUrl = $basePath . '/web/assets/ic_launcher_logo.png?v=' . $version;
 $brandLogoUrl = $basePath . '/web/assets/logo_kasir_ku.png?v=' . $version;
 ?><!DOCTYPE html>

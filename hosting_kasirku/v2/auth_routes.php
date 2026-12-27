@@ -5,6 +5,127 @@
 
 declare(strict_types=1);
 
+const KASIRKU_DEMO_EMAIL = 'demo@kasirku.com';
+const KASIRKU_DEMO_USERNAME = 'demo';
+const KASIRKU_DEMO_PASSWORD = '1234';
+const KASIRKU_DEMO_STORE_ID = 'DEMO-STORE-1000';
+const KASIRKU_DEMO_USER_ID = 'USR-DEMO-OWNER';
+
+function kasirku_is_demo_credentials(string $identifier, string $password): bool
+{
+    $ident = strtolower(trim($identifier));
+    return ($ident === KASIRKU_DEMO_EMAIL || $ident === KASIRKU_DEMO_USERNAME)
+        && hash_equals(KASIRKU_DEMO_PASSWORD, $password);
+}
+
+function kasirku_ensure_demo_account(PDO $pdo): array
+{
+    $nowMs = kasirku_now_ms();
+    $demoHash = password_hash(KASIRKU_DEMO_PASSWORD, PASSWORD_BCRYPT);
+
+    $uStmt = $pdo->prepare('SELECT * FROM users WHERE store_id = ? AND id = ? LIMIT 1');
+    $uStmt->execute([KASIRKU_DEMO_STORE_ID, KASIRKU_DEMO_USER_ID]);
+    $userRow = $uStmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$userRow) {
+        $insUser = $pdo->prepare(
+            'INSERT INTO users (id, store_id, nama, username, password, role, email, foto_url, no_telepon, phone_normalized, token_kasir, status_akun, active_device_phone, is_verified, updated_at_ms)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $insUser->execute([
+            KASIRKU_DEMO_USER_ID,
+            KASIRKU_DEMO_STORE_ID,
+            'Demo Owner',
+            KASIRKU_DEMO_USERNAME,
+            $demoHash,
+            'Owner',
+            KASIRKU_DEMO_EMAIL,
+            '',
+            '6281234567890',
+            '6281234567890',
+            '',
+            'ACTIVE',
+            '6281234567890',
+            1,
+            $nowMs,
+        ]);
+    } else {
+        $needsRepair = strtoupper((string)($userRow['status_akun'] ?? '')) !== 'ACTIVE'
+            || (int)($userRow['is_verified'] ?? 0) !== 1
+            || strtolower((string)($userRow['email'] ?? '')) !== KASIRKU_DEMO_EMAIL
+            || strtolower((string)($userRow['username'] ?? '')) !== KASIRKU_DEMO_USERNAME
+            || !kasirku_verify_user_password(KASIRKU_DEMO_PASSWORD, (string)($userRow['password'] ?? ''));
+        if ($needsRepair) {
+            $pdo->prepare(
+                'UPDATE users
+                 SET nama = "Demo Owner", username = ?, email = ?, password = ?, role = "Owner", status_akun = "ACTIVE", is_verified = 1, updated_at_ms = ?
+                 WHERE store_id = ? AND id = ?'
+            )->execute([
+                KASIRKU_DEMO_USERNAME,
+                KASIRKU_DEMO_EMAIL,
+                $demoHash,
+                $nowMs,
+                KASIRKU_DEMO_STORE_ID,
+                KASIRKU_DEMO_USER_ID,
+            ]);
+        }
+    }
+
+    $sStmt = $pdo->prepare('SELECT id FROM store_settings WHERE store_id = ? AND id = 1 LIMIT 1');
+    $sStmt->execute([KASIRKU_DEMO_STORE_ID]);
+    if (!$sStmt->fetchColumn()) {
+        $insStore = $pdo->prepare(
+            'INSERT INTO store_settings (id, store_id, nama_warung, alamat, no_telepon, catatan_struk, logo_url, printer_modul, printer_tipe, kertas_ukuran, tampil_alamat, tampil_telp, updated_at_ms)
+             VALUES (1, ?, ?, ?, ?, ?, ?, "v1", "Bluetooth", "58mm", 1, 1, ?)'
+        );
+        $insStore->execute([
+            KASIRKU_DEMO_STORE_ID,
+            'Toko Demo Kasir KU',
+            'Jl. Contoh Bisnis No. 10',
+            '081234567890',
+            'Terima kasih telah berbelanja!',
+            '',
+            $nowMs,
+        ]);
+    }
+
+    $pCountStmt = $pdo->prepare('SELECT COUNT(*) FROM products WHERE store_id = ?');
+    $pCountStmt->execute([KASIRKU_DEMO_STORE_ID]);
+    if ((int)$pCountStmt->fetchColumn() === 0) {
+        $insProd = $pdo->prepare(
+            'INSERT INTO products (id, store_id, kode_barcode, nama_produk, kategori, harga_beli, harga_jual, stok, satuan, foto_url, expired_date, updated_at_ms)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, "", "", ?)'
+        );
+        $samples = [
+            ['PRD-DEMO-01', '8990001001', 'Kopi Susu Gula Aren', 'Minuman', 9000, 18000, 50, 'cup'],
+            ['PRD-DEMO-02', '8990001002', 'Roti Bakar Cokelat Keju', 'Makanan', 8000, 15000, 40, 'porsi'],
+            ['PRD-DEMO-03', '8990001003', 'Es Teh Manis Segar', 'Minuman', 2500, 6000, 80, 'gelas'],
+        ];
+        foreach ($samples as $p) {
+            $insProd->execute([
+                $p[0],
+                KASIRKU_DEMO_STORE_ID,
+                $p[1],
+                $p[2],
+                $p[3],
+                $p[4],
+                $p[5],
+                $p[6],
+                $p[7],
+                $nowMs,
+            ]);
+        }
+    }
+
+    $freshStmt = $pdo->prepare('SELECT * FROM users WHERE store_id = ? AND id = ? LIMIT 1');
+    $freshStmt->execute([KASIRKU_DEMO_STORE_ID, KASIRKU_DEMO_USER_ID]);
+    $fresh = $freshStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$fresh) {
+        throw new RuntimeException('Gagal menyiapkan akun demo di server.');
+    }
+    return $fresh;
+}
+
 function kasirku_handle_send_otp(PDO $pdo, array $config, array $body, bool $isResend = false): never
 {
     $email = kasirku_normalize_email((string)($body['email'] ?? ''));
@@ -353,6 +474,31 @@ function kasirku_handle_login(PDO $pdo, array $config, array $body): never
         kasirku_error('Username/Email/No. HP dan kata sandi wajib diisi.', 422, 'MISSING_CREDENTIALS');
     }
 
+    if (kasirku_is_demo_credentials($identifier, $password)) {
+        try {
+            $demoUser = kasirku_ensure_demo_account($pdo);
+        } catch (Throwable $demoErr) {
+            error_log('[kasirku][demo_login] ' . $demoErr->getMessage());
+            kasirku_error('Gagal menyiapkan akun demo saat ini. Silakan coba lagi.', 500, 'DEMO_INIT_FAILED');
+        }
+        $token = kasirku_sign_token([
+            'uid' => $demoUser['id'],
+            'store_id' => $demoUser['store_id'],
+            'role' => $demoUser['role'],
+        ], $config);
+        $store = kasirku_fetch_store_settings($pdo, (string)$demoUser['store_id']);
+        kasirku_json_response([
+            'ok' => true,
+            'token' => $token,
+            'user' => kasirku_format_user_response($demoUser),
+            'store_settings' => $store,
+            'requires_verification' => false,
+            'is_verified' => true,
+            'is_demo' => true,
+            'message' => 'Login akun demo berhasil.',
+        ]);
+    }
+
     $identLower = strtolower($identifier);
     $identPhone = kasirku_normalize_phone_628($identifier);
 
@@ -576,6 +722,9 @@ function kasirku_handle_forgot_credentials(PDO $pdo, array $config, array $body)
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         kasirku_error('Format email tidak valid.', 422, 'INVALID_EMAIL');
     }
+    if ($email === KASIRKU_DEMO_EMAIL) {
+        kasirku_error('Akun demo menggunakan kata sandi tetap (1234) dan tidak memerlukan pemulihan email.', 403, 'DEMO_ACCOUNT_PROTECTED');
+    }
 
     kasirku_enforce_email_otp_limit($pdo, $email, 'forgot', 5, 600, $config);
 
@@ -617,6 +766,9 @@ function kasirku_handle_forgot_credentials(PDO $pdo, array $config, array $body)
 function kasirku_handle_request_phone_change_otp(PDO $pdo, array $config, array $body): never
 {
     $user = kasirku_require_auth($pdo, $config);
+    if ((string)$user['store_id'] === KASIRKU_DEMO_STORE_ID) {
+        kasirku_error('Nomor HP akun demo tidak dapat diubah.', 403, 'DEMO_ACCOUNT_PROTECTED');
+    }
     $email = kasirku_normalize_email((string)($body['email'] ?? $user['email']));
     $newPhone = kasirku_normalize_phone_628((string)($body['new_phone'] ?? ''));
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || $newPhone === '') {
@@ -645,6 +797,9 @@ function kasirku_handle_request_phone_change_otp(PDO $pdo, array $config, array 
 function kasirku_handle_verify_phone_change_otp(PDO $pdo, array $config, array $body): never
 {
     $user = kasirku_require_auth($pdo, $config);
+    if ((string)$user['store_id'] === KASIRKU_DEMO_STORE_ID) {
+        kasirku_error('Nomor HP akun demo tidak dapat diubah.', 403, 'DEMO_ACCOUNT_PROTECTED');
+    }
     $email = kasirku_normalize_email((string)($body['email'] ?? $user['email']));
     $newPhone = kasirku_normalize_phone_628((string)($body['new_phone'] ?? ''));
     $otp = (string)($body['otp_code'] ?? '');
@@ -691,6 +846,9 @@ function kasirku_handle_request_account_reset_otp(PDO $pdo, array $config, array
 {
     $user = kasirku_require_auth($pdo, $config);
     kasirku_require_admin($user);
+    if ((string)$user['store_id'] === KASIRKU_DEMO_STORE_ID) {
+        kasirku_error('Akun demo tidak dapat direset atau dihapus permanen.', 403, 'DEMO_ACCOUNT_PROTECTED');
+    }
     $email = kasirku_normalize_email((string)($body['email'] ?? $user['email']));
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         kasirku_error('Email akun tidak valid.', 422, 'INVALID_EMAIL');
@@ -719,6 +877,9 @@ function kasirku_handle_verify_account_reset_otp(PDO $pdo, array $config, array 
 {
     $user = kasirku_require_auth($pdo, $config);
     kasirku_require_admin($user);
+    if ((string)$user['store_id'] === KASIRKU_DEMO_STORE_ID) {
+        kasirku_error('Akun demo tidak dapat direset atau dihapus permanen.', 403, 'DEMO_ACCOUNT_PROTECTED');
+    }
     $email = kasirku_normalize_email((string)($body['email'] ?? $user['email']));
     $otp = (string)($body['otp_code'] ?? '');
 

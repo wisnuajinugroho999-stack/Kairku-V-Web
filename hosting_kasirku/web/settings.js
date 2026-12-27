@@ -216,8 +216,15 @@
     const s = ctx.state.store || {};
     const u = ctx.state.user || {};
     const storeId = u.store_id || '';
-    const menuUrl = `${window.location.origin}${ctx.api.config.orderUrl}?outlet=${encodeURIComponent(storeId)}`;
-    const appVersion = (ctx.api.config && ctx.api.config.version) || '20261232';
+    const basePath = (ctx.api.config && typeof ctx.api.config.basePath === 'string')
+      ? ctx.api.config.basePath.replace(/\/+$/, '')
+      : String((ctx.api.config && ctx.api.config.orderUrl) || '/order').replace(/\/order\/?$/, '');
+    const orderUrlPath = (ctx.api.config && ctx.api.config.orderUrl) || `${basePath}/order`;
+    const menuUrl = `${window.location.origin}${orderUrlPath}?outlet=${encodeURIComponent(storeId)}`;
+    const webAppUrl = `${window.location.origin}${basePath}/app`;
+    const privacyUrl = PRIVACY_URL_DEFAULT;
+    const deleteUrl = DELETE_URL_DEFAULT;
+    const appVersion = (ctx.api.config && ctx.api.config.version) || '20261236';
     const extra = R ? R.getReceiptExtraSettings() : {};
     const localPrefs = R ? R.getLocalStorePrefs() : { tampil_logo: true, wa_store_number: '', wa_prefer_business: false };
     const scanner = getScannerSettings();
@@ -480,13 +487,62 @@
           </div>
         </div>
 
-        <!-- 8. Link Menu Web / Self-Order Pelanggan -->
+        <!-- 8. Informasi & Tautan Web -->
         <div class="card st-card">
-          <h3 class="card-title mb-2">Link Menu Web / Self-Order Pelanggan</h3>
-          <div class="row">
-            <input class="input" style="flex:1;min-width:220px" readonly value="${esc(menuUrl)}" id="menu-url-in">
-            <button class="btn btn-outline-primary" id="copy-menu-url">Salin Link</button>
-            <a class="btn btn-teal" href="${esc(menuUrl)}" target="_blank" rel="noopener">Buka Menu</a>
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Informasi &amp; Tautan Web</h2>
+              <p class="card-sub">Salin atau buka tautan resmi Kasir KU — semua terhubung ke 1 database server toko yang sama</p>
+            </div>
+          </div>
+          <div class="st-link-list">
+            <div class="st-link-item">
+              <div class="st-link-head">
+                <strong>Menu Web &amp; Self-Order Pelanggan</strong>
+                <span class="text-muted">Bagikan ke pelanggan via WhatsApp atau media sosial agar bisa memesan sendiri secara online.</span>
+              </div>
+              <div class="row">
+                <input class="input st-link-input" readonly value="${esc(menuUrl)}" id="menu-url-in" aria-label="Tautan Menu Web Pelanggan">
+                <button type="button" class="btn btn-outline-primary" id="copy-menu-url" data-copy-url="${esc(menuUrl)}" data-copy-label="Menu Web">Salin</button>
+                <a class="btn btn-teal" href="${esc(menuUrl)}" target="_blank" rel="noopener">Buka</a>
+              </div>
+            </div>
+            <div class="st-link-item">
+              <div class="st-link-head">
+                <strong>Kasir KU Web (Dasbor Browser)</strong>
+                <span class="text-muted">Akses kasir, laporan, dan pengaturan toko dari laptop, PC, atau tablet melalui browser.</span>
+              </div>
+              <div class="row">
+                <input class="input st-link-input" readonly value="${esc(webAppUrl)}" id="webapp-url-in" aria-label="Tautan Kasir KU Web">
+                <button type="button" class="btn btn-outline-primary" data-copy-url="${esc(webAppUrl)}" data-copy-label="Kasir KU Web">Salin</button>
+                <a class="btn btn-teal" href="${esc(webAppUrl)}" target="_blank" rel="noopener">Buka</a>
+              </div>
+            </div>
+            <div class="st-link-item">
+              <div class="st-link-head">
+                <strong>Kebijakan Privasi (Web)</strong>
+                <span class="text-muted">Informasi penggunaan data, keamanan server, izin perangkat, dan hak privasi pengguna.</span>
+              </div>
+              <div class="row">
+                <input class="input st-link-input" readonly value="${esc(privacyUrl)}" id="privacy-url-in" aria-label="Tautan Kebijakan Privasi">
+                <button type="button" class="btn btn-outline-primary" data-copy-url="${esc(privacyUrl)}" data-copy-label="Kebijakan Privasi">Salin</button>
+                <a class="btn btn-outline" href="${esc(privacyUrl)}" target="_blank" rel="noopener">Buka</a>
+              </div>
+            </div>
+            <div class="st-link-item">
+              <div class="st-link-head">
+                <strong>Halaman Penghapusan Akun (Web)</strong>
+                <span class="text-muted">Formulir resmi untuk mengajukan penghapusan akun dan data toko secara permanen.</span>
+              </div>
+              <div class="row">
+                <input class="input st-link-input" readonly value="${esc(deleteUrl)}" id="delete-url-in" aria-label="Tautan Penghapusan Akun">
+                <button type="button" class="btn btn-outline-primary" data-copy-url="${esc(deleteUrl)}" data-copy-label="Halaman Hapus Akun">Salin</button>
+                <a class="btn btn-outline-danger" href="${esc(deleteUrl)}" target="_blank" rel="noopener">Buka</a>
+              </div>
+            </div>
+          </div>
+          <div class="row mt-2">
+            <button type="button" class="btn btn-outline-primary" id="copy-all-web-links" style="width:100%">Salin Semua Info &amp; Tautan</button>
           </div>
         </div>
 
@@ -906,12 +962,73 @@
       };
     }
 
-    // 8. Link Menu Web
-    const copyBtn = document.getElementById('copy-menu-url');
-    if (copyBtn) {
-      copyBtn.onclick = () => {
-        const val = document.getElementById('menu-url-in').value;
-        navigator.clipboard.writeText(val).then(() => toast('Link Menu Web disalin.', 'success')).catch(() => toast('Gagal menyalin link.', 'warning'));
+    // 8. Informasi & Tautan Web (Salin satu per satu & salin semua)
+    function copyTextWithFallback(text) {
+      if (navigator.clipboard && window.isSecureContext) {
+        return navigator.clipboard.writeText(text).catch(() => fallbackExecCopy(text));
+      }
+      return fallbackExecCopy(text);
+    }
+    function fallbackExecCopy(text) {
+      return new Promise((resolve, reject) => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.top = '-9999px';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          const ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+          if (ok) resolve(); else reject(new Error('copy_failed'));
+        } catch (err) {
+          reject(err);
+        }
+      });
+    }
+    document.querySelectorAll('[data-copy-url]').forEach((btn) => {
+      btn.onclick = () => {
+        const val = btn.getAttribute('data-copy-url') || '';
+        const label = btn.getAttribute('data-copy-label') || 'Tautan';
+        const prev = btn.textContent;
+        copyTextWithFallback(val)
+          .then(() => {
+            btn.textContent = 'Disalin';
+            toast(`Tautan ${label} disalin.`, 'success');
+            setTimeout(() => { btn.textContent = prev; }, 1800);
+          })
+          .catch(() => toast(`Gagal menyalin tautan ${label}. Silakan salin manual.`, 'warning'));
+      };
+    });
+    const copyAllBtn = document.getElementById('copy-all-web-links');
+    if (copyAllBtn) {
+      copyAllBtn.onclick = () => {
+        const storeName = (state.store && state.store.nama_warung) || 'Kasir KU';
+        const mUrl = (document.getElementById('menu-url-in') || {}).value || '';
+        const wUrl = (document.getElementById('webapp-url-in') || {}).value || '';
+        const pUrl = (document.getElementById('privacy-url-in') || {}).value || PRIVACY_URL_DEFAULT;
+        const dUrl = (document.getElementById('delete-url-in') || {}).value || DELETE_URL_DEFAULT;
+        const summary = [
+          `Informasi & Tautan Resmi — ${storeName} (Kasir KU)`,
+          '',
+          `Menu Web & Self-Order Pelanggan:\n${mUrl}`,
+          '',
+          `Kasir KU Web (Dasbor Browser):\n${wUrl}`,
+          '',
+          `Kebijakan Privasi (Web):\n${pUrl}`,
+          '',
+          `Halaman Penghapusan Akun (Web):\n${dUrl}`
+        ].join('\n');
+        const prev = copyAllBtn.textContent;
+        copyTextWithFallback(summary)
+          .then(() => {
+            copyAllBtn.textContent = 'Semua Tautan Disalin';
+            toast('Semua informasi & tautan web disalin.', 'success');
+            setTimeout(() => { copyAllBtn.textContent = prev; }, 1800);
+          })
+          .catch(() => toast('Gagal menyalin semua tautan.', 'warning'));
       };
     }
 
