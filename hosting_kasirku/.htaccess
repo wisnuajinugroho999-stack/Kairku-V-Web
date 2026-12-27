@@ -1,0 +1,65 @@
+# Konfigurasi Apache untuk folder hosting Kasir KU (public_html/kasirku/)
+
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Pastikan header Authorization tetap diteruskan ke PHP (cPanel / PHP-FPM / CGI)
+    RewriteCond %{HTTP:Authorization} ^(.*)
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%1]
+
+    # =====================================================================
+    # APLIKASI WEB KASIR KU (1 DATABASE DENGAN ANDROID)
+    # =====================================================================
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^app/?$ app.php [L,QSA]
+
+    # =====================================================================
+    # MENU WEB & SELF-ORDER PELANGGAN (/kasirku/order dan /kasirku/menu)
+    # =====================================================================
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^order/?$ order.php [L,QSA]
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^menu/?$ order.php [L,QSA]
+
+    # =====================================================================
+    # PENGATUR VERSI API (TUKAR 'v1' <-> 'v2' CUKUP DI 1 BARIS DI BAWAH!)
+    # - /kasirku/api/...  -> diarahkan ke versi aktif (default: v1)
+    # - /kasirku/v1/...   -> akses langsung versi v1 (tes / APK lama)
+    # - /kasirku/v2/...   -> akses langsung versi v2 (tes / APK baru)
+    #
+    # CARA SWITCH KE v2: ubah "v1/index.php" menjadi "v2/index.php".
+    # CARA ROLLBACK KE v1: ubah kembali "v2/index.php" menjadi "v1/index.php".
+    # =====================================================================
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^api(?:/(.*))?$ v1/index.php?route=$1 [L,QSA]
+
+    # Akses langsung ke folder v1 (untuk pengujian atau APK lama)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^v1(?:/(.*))?$ v1/index.php?route=$1 [L,QSA]
+
+    # Akses langsung ke folder v2 (untuk pengujian atau APK baru)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^v2(?:/(.*))?$ v2/index.php?route=$1 [L,QSA]
+</IfModule>
+
+# Blokir akses browser langsung ke file sensitif, konfigurasi bersama, flag pemeliharaan, backup, zip, SQL, shell script & panduan
+<FilesMatch "^(config\.local\.php|config\.local\.example\.php|maintenance\.flag|schema\.sql|schema_v2\.sql|CARA_UPLOAD\.md|PANDUAN_V1_V2\.md|\.env|.*\.(bak|old|orig|sql|gz|zip|sh))$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteRule ^migrations(?:/|$) - [F,L]
+</IfModule>
+
+# Kompresi GZIP untuk mempercepat pemuatan aplikasi web
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css application/javascript text/javascript application/json image/svg+xml
+</IfModule>
